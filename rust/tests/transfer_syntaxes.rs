@@ -7,16 +7,17 @@
 //
 // Thales Matheus Mendonça Santos - November 2025
 
-use anyhow::Result;
-use dicom::core::{DataElement, PrimitiveValue, Tag, VR};
-use dicom::dictionary_std::{tags, StandardDataDictionary};
-use dicom::object::{open_file, FileDicomObject, FileMetaTableBuilder, InMemDicomObject};
-use dicom_tools::stats;
-use dicom::pixeldata::PixelDecoder;
-use tempfile::{tempdir, TempDir};
+mod support;
 
-const HTJ2K_LOSSLESS_UID: &str = "1.2.840.10008.1.2.4.95";
-const JPEG_XL_LOSSLESS_UID: &str = "1.2.840.10008.1.2.4.102";
+use anyhow::Result;
+use dicom::object::open_file;
+use dicom::pixeldata::PixelDecoder;
+use dicom_tools::stats;
+use tempfile::tempdir;
+
+// DICOM PS3.6, Table A-1.
+const HTJ2K_LOSSLESS_UID: &str = "1.2.840.10008.1.2.4.201";
+const JPEG_XL_LOSSLESS_UID: &str = "1.2.840.10008.1.2.4.110";
 
 #[test]
 fn jpeg_ls_sample_attempts_decode() -> Result<()> {
@@ -38,19 +39,21 @@ fn jpeg2000_reversible_sample_attempts_decode() -> Result<()> {
 
 #[test]
 fn htj2k_and_jpegxl_report_clear_errors() -> Result<()> {
-    let (_dir, htj2k_path) = write_stubbed_transfer_syntax(HTJ2K_LOSSLESS_UID, "HTJ2K");
-    let err = open_file(&htj2k_path)
-        .expect("open htj2k stub")
-        .decode_pixel_data()
-        .expect_err("HTJ2K should not decode without external codec support");
-    assert_error_mentions_unsupported(&err);
+    let dir = tempdir()?;
+    let path = dir.path().join("codec.dcm");
+    support::write_secondary_capture(&path, "Test^Codec");
+    let mut obj = open_file(&path)?;
 
-    let (_dir, jxl_path) = write_stubbed_transfer_syntax(JPEG_XL_LOSSLESS_UID, "JPEGXL");
-    let err = open_file(&jxl_path)
-        .expect("open jpeg xl stub")
-        .decode_pixel_data()
-        .expect_err("JPEG-XL should not decode without external codec support");
-    assert_error_mentions_unsupported(&err);
+    // Start with complete image attributes. The writer cannot serialize unknown syntaxes.
+    for uid in [HTJ2K_LOSSLESS_UID, JPEG_XL_LOSSLESS_UID] {
+        obj.meta_mut().transfer_syntax = uid.into();
+        let err = obj.decode_pixel_data().expect_err("codec unavailable");
+        assert_error_mentions_unsupported(&err);
+        assert!(
+            err.to_string().contains(uid),
+            "wrong transfer syntax: {err}"
+        );
+    }
 
     Ok(())
 }
@@ -77,54 +80,12 @@ fn decode_or_assert_unsupported(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
-fn write_stubbed_transfer_syntax(uid: &str, label: &str) -> (TempDir, std::path::PathBuf) {
-    let dir = tempdir().expect("tempdir");
-    let path = dir.path().join(format!("{label}_stub.dcm"));
-
-    let mut obj = InMemDicomObject::new_empty_with_dict(StandardDataDictionary);
-    obj.put(DataElement::new(
-        Tag(0x0010, 0x0010),
-        VR::PN,
-        PrimitiveValue::from(format!("{label}^Codec")),
-    ));
-    obj.put(DataElement::new(
-        tags::ROWS,
-        VR::US,
-        PrimitiveValue::from(2_u16),
-    ));
-    obj.put(DataElement::new(
-        tags::COLUMNS,
-        VR::US,
-        PrimitiveValue::from(2_u16),
-    ));
-    obj.put(DataElement::new(
-        tags::PIXEL_DATA,
-        VR::OB,
-        PrimitiveValue::from(vec![1_u8, 2, 3, 4]),
-    ));
-
-    let meta = FileMetaTableBuilder::new()
-        .transfer_syntax(uid)
-        .media_storage_sop_class_uid("1.2.840.10008.5.1.4.1.1.7")
-        .media_storage_sop_instance_uid("1.2.826.0.1.3680043.2.1125.2001")
-        .build()
-        .expect("meta");
-
-    let mut file_obj = FileDicomObject::new_empty_with_dict_and_meta(StandardDataDictionary, meta);
-    for elem in obj {
-        file_obj.put(elem);
-    }
-    file_obj
-        .write_to_file(&path)
-        .expect("write stubbed transfer syntax file");
-
-    (dir, path)
-}
-
 fn assert_error_mentions_unsupported(err: &dicom::pixeldata::Error) {
-    let msg = format!("{err:?}").to_lowercase();
+    let msg = err.to_string().to_lowercase();
     assert!(
-        msg.contains("unsupported") || msg.contains("decoder"),
+        msg.contains("unsupported")
+            || msg.contains("unknown transfer syntax")
+            || msg.contains("decoder"),
         "unexpected codec error message: {msg}"
     );
 }
