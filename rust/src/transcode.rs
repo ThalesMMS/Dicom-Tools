@@ -113,7 +113,7 @@ pub fn transcode(input: &Path, output: &Path, target_ts: UncompressedTransferSyn
     file_obj
         .write_to_file(output)
         .context("Failed to write output file")?;
-    println!("Transcoded to {}: {:?}", target_ts.uid(), output);
+    println!("Transcoded to {target_ts:?}");
 
     Ok(())
 }

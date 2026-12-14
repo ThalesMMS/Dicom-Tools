@@ -74,6 +74,8 @@ Integration tests use local mocks (`tests/support.rs`) for DICOMweb and C-STORE;
 
 **CLI Mode:**
 
+The text summary from `info` hides patient names, IDs, study dates and UIDs. Verbose mode adds tag numbers and value representations. Treat the output of `info --json`, `dump` and `to-json` as sensitive because these exports can contain patient information.
+
 ```bash
 # Extract metadata
 cargo run -- info path/to/image.dcm --verbose

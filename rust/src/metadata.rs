@@ -163,39 +163,31 @@ pub fn read_detailed_metadata(path: &Path) -> Result<DetailedMetadata> {
 }
 
 pub fn print_info(path: &Path, verbose: bool, json: bool) -> Result<()> {
-    let obj: DefaultDicomObject = open_file(path).context("Failed to open DICOM file")?;
-    let report = build_info_report(path, &obj)?;
-
     if json {
-        let payload =
-            to_string_pretty(&report).context("Failed to serialize metadata to JSON")?;
-        println!("{payload}");
+        // Explicit export for clients that need the original metadata.
+        println!("{}", info_to_json(path)?);
         return Ok(());
     }
 
-    let basic = &report.basic;
-    let pixel_format = &report.pixel_format;
+    let obj = open_file(path).context("Failed to open DICOM file")?;
+    let basic = extract_basic_metadata(&obj);
 
     println!("{}", "=".repeat(80));
-    println!("DICOM File Information: {:?}", path.file_name().unwrap());
+    println!("DICOM File Information");
     println!("{}", "=".repeat(80));
 
+    // Show which fields exist without copying identifiers into terminal logs.
+    let redacted = |present| if present { "<redacted>" } else { "N/A" };
     println!("PATIENT");
-    println!("  Name: {}", basic.patient_name.as_deref().unwrap_or("N/A"));
-    println!("  ID:   {}", basic.patient_id.as_deref().unwrap_or("N/A"));
+    println!("  Name: {}", redacted(basic.patient_name.is_some()));
+    println!("  ID:   {}", redacted(basic.patient_id.is_some()));
 
     println!("\nSTUDY");
-    println!("  Date: {}", basic.study_date.as_deref().unwrap_or("N/A"));
-    println!(
-        "  SOP Class: {}",
-        basic.sop_class_uid.as_deref().unwrap_or("N/A")
-    );
+    println!("  Date: {}", redacted(basic.study_date.is_some()));
+    println!("  SOP Class: {}", redacted(basic.sop_class_uid.is_some()));
     println!(
         "  Transfer Syntax: {}",
-        basic
-            .transfer_syntax
-            .as_deref()
-            .unwrap_or("Unknown (in-memory)")
+        redacted(basic.transfer_syntax.is_some())
     );
 
     println!("\nIMAGE");
@@ -224,15 +216,17 @@ pub fn print_info(path: &Path, verbose: bool, json: bool) -> Result<()> {
             .unwrap_or_default()
     );
 
-    if let Some(format) = &pixel_format {
-        print_pixel_format(format);
+    if basic.has_pixel_data {
+        if let Ok(format) = stats::pixel_format_for_file(path) {
+            print_pixel_format(&format);
+        }
     }
 
     if verbose {
-        // Verbose mode dumps every element header/value tuple for quick inspection.
+        // Tag values and nested sequences may contain patient information.
         println!("\nALL TAGS (Verbose):");
         for element in obj.iter() {
-            println!("  {} : {:?}", element.header().tag, element.value());
+            println!("  {} {:?}", element.header().tag, element.header().vr);
         }
     }
 

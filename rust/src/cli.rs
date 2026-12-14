@@ -28,9 +28,12 @@ pub enum Commands {
     /// Extract metadata (analogue to extract_metadata.py / dicom_info.py)
     Info {
         file: PathBuf,
-        #[arg(short, long)]
+        #[arg(short, long, help = "List tags and VRs without their values")]
         verbose: bool,
-        #[arg(long, help = "Emit metadata as JSON instead of plain text")]
+        #[arg(
+            long,
+            help = "Export full JSON metadata, including patient identifiers"
+        )]
         json: bool,
     },
     /// Anonymize a DICOM file

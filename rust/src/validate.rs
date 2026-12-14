@@ -63,17 +63,8 @@ pub fn as_summary(report: &ValidationReport) -> ValidationSummary {
 
 /// Validates if a file can be parsed as DICOM and prints a detailed summary.
 pub fn check_file(path: &Path) -> Result<()> {
-    println!("Validating: {:?}", path);
     let obj = open_file(path).context("Failed to open/parse DICOM file")?;
-    let meta = obj.meta();
-
-    // Echo key meta info before running attribute-level checks.
     println!("[OK] File Structure Parsed");
-    println!("[OK] Transfer Syntax: {}", meta.transfer_syntax());
-    println!(
-        "[OK] Media Storage SOP Class: {}",
-        meta.media_storage_sop_class_uid
-    );
 
     let report = validate_obj(&obj);
 
