@@ -6,24 +6,67 @@
 //
 // Thales Matheus Mendonça Santos - November 2025
 
-use anyhow::{Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use dicom::core::{DataElement, PrimitiveValue, Tag, VR};
+use dicom::dictionary_std::tags;
 use dicom::object::{open_file, InMemDicomObject};
-use dicom_ul::association::client::ClientAssociationOptions;
+use dicom_ul::association::client::{ClientAssociation, ClientAssociationOptions};
 use dicom_ul::pdu::{PDataValue, PDataValueType, Pdu, PresentationContextResultReason};
 use std::io::Cursor;
 use std::path::Path;
 
-// Import Registry
-use dicom::transfer_syntax::TransferSyntaxRegistry;
-// Import Index trait to enable .get().
-// Using generic encoding path which usually works for dicom 0.7
 use dicom::encoding::TransferSyntaxIndex;
+use dicom::transfer_syntax::TransferSyntaxRegistry;
+
 use crate::models::FindMatch;
+
+// A release or abort is not a successful DIMSE response. Never log raw response PDVs.
+fn receive_confirmation(
+    association: &mut ClientAssociation,
+    pc_id: u8,
+    response_field: u16,
+    message_id: u16,
+) -> Result<()> {
+    let ts = TransferSyntaxRegistry
+        .get("1.2.840.10008.1.2")
+        .context("Missing command transfer syntax")?;
+    let mut bytes = Vec::new();
+    loop {
+        let Pdu::PData { data } = association.receive()? else {
+            bail!("Expected a DIMSE command response");
+        };
+        ensure!(!data.is_empty(), "Empty DIMSE response");
+        for pdv in data {
+            ensure!(
+                pdv.presentation_context_id == pc_id && pdv.value_type == PDataValueType::Command,
+                "Unexpected DIMSE response context or data type"
+            );
+            ensure!(
+                bytes.len() + pdv.data.len() <= 65536,
+                "Oversized DIMSE response"
+            );
+            bytes.extend_from_slice(&pdv.data);
+            if pdv.is_last {
+                let cmd = InMemDicomObject::read_dataset_with_ts(bytes.as_slice(), ts)?;
+                ensure!(
+                    cmd.element(tags::COMMAND_FIELD)?.to_int::<u16>()? == response_field
+                        && cmd
+                            .element(tags::MESSAGE_ID_BEING_RESPONDED_TO)?
+                            .to_int::<u16>()?
+                            == message_id,
+                    "Mismatched DIMSE response"
+                );
+                let status = cmd.element(tags::STATUS)?.to_int::<u16>()?;
+                ensure!(status == 0, "DIMSE response status 0x{status:04X}");
+                return Ok(());
+            }
+        }
+    }
+}
 
 /// Perform a DICOM C-ECHO request against the given AE.
 pub fn echo(addr: &str) -> Result<()> {
-    println!("Sending C-ECHO to {}", addr);
+    println!("Sending C-ECHO");
 
     let abstract_syntax = "1.2.840.10008.1.1";
 
@@ -83,18 +126,15 @@ pub fn echo(addr: &str) -> Result<()> {
 
     association.send(&pdu).context("Failed to send C-ECHO-RQ")?;
 
-    let msg = association
-        .receive()
-        .context("Failed to receive C-ECHO-RSP")?;
-    println!("Received response: {:?}", msg);
-
+    receive_confirmation(&mut association, pc_id, 0x8030, 1).context("Failed to confirm C-ECHO")?;
     let _ = association.release();
+    println!("C-ECHO completed");
     Ok(())
 }
 
 /// Perform a minimal C-STORE to push a single object to a remote AE.
 pub fn push(addr: &str, file: &Path) -> Result<()> {
-    println!("Sending C-STORE for {:?} to {}", file, addr);
+    println!("Sending C-STORE");
 
     let obj = open_file(file).context("Failed to open DICOM file")?;
 
@@ -119,34 +159,31 @@ pub fn push(addr: &str, file: &Path) -> Result<()> {
         .map(|pc| pc.id)
         .context("No accepted presentation context for file SOP Class")?;
 
-    // Construct C-STORE-RQ
-    // Only the required command elements are included here; dataset follows later as PDV.
-    let mut cmd = InMemDicomObject::new_empty();
-    cmd.put(DataElement::new(
-        Tag(0x0000, 0x0002),
-        VR::UI,
-        PrimitiveValue::from(sop_class.to_string()),
-    ));
-    cmd.put(DataElement::new(
-        Tag(0x0000, 0x0100),
-        VR::US,
-        PrimitiveValue::from(0x0001_u16),
-    ));
-    cmd.put(DataElement::new(
-        Tag(0x0000, 0x0110),
-        VR::US,
-        PrimitiveValue::from(2_u16),
-    ));
-    cmd.put(DataElement::new(
-        Tag(0x0000, 0x0800),
-        VR::US,
-        PrimitiveValue::from(0x0000_u16),
-    ));
-    cmd.put(DataElement::new(
-        Tag(0x0000, 1000),
-        VR::UI,
-        PrimitiveValue::from(sop_instance.to_string()),
-    ));
+    // C-STORE-RQ (PS3.7, Table 9.3-1). Include the command group length.
+    let cmd = InMemDicomObject::command_from_element_iter([
+        DataElement::new(
+            tags::AFFECTED_SOP_CLASS_UID,
+            VR::UI,
+            PrimitiveValue::from(sop_class.to_string()),
+        ),
+        DataElement::new(
+            tags::COMMAND_FIELD,
+            VR::US,
+            PrimitiveValue::from(0x0001_u16),
+        ),
+        DataElement::new(tags::MESSAGE_ID, VR::US, PrimitiveValue::from(2_u16)),
+        DataElement::new(tags::PRIORITY, VR::US, PrimitiveValue::from(0_u16)),
+        DataElement::new(
+            tags::COMMAND_DATA_SET_TYPE,
+            VR::US,
+            PrimitiveValue::from(0_u16),
+        ),
+        DataElement::new(
+            tags::AFFECTED_SOP_INSTANCE_UID,
+            VR::UI,
+            PrimitiveValue::from(sop_instance.to_string()),
+        ),
+    ]);
 
     // Get IVRLE Transfer Syntax for Command Set
     let ts_ivrle = TransferSyntaxRegistry
@@ -154,7 +191,6 @@ pub fn push(addr: &str, file: &Path) -> Result<()> {
         .context("Implicit VR Little Endian transfer syntax not found")?;
 
     let mut command_bytes = Vec::new();
-    // Encode command as a command PDV (even though this code path uses the same TS as dataset).
     cmd.write_dataset_with_ts(&mut command_bytes, ts_ivrle)
         .context("Failed to encode command set")?;
 
@@ -196,12 +232,10 @@ pub fn push(addr: &str, file: &Path) -> Result<()> {
         }],
     })?;
 
-    let msg = association
-        .receive()
-        .context("Failed to receive C-STORE-RSP")?;
-    println!("Received response: {:?}", msg);
-
+    receive_confirmation(&mut association, pc_id, 0x8001, 2)
+        .context("Failed to confirm C-STORE")?;
     let _ = association.release();
+    println!("C-STORE completed");
     Ok(())
 }
 

@@ -13,10 +13,10 @@ use std::thread;
 
 use dicom::core::{DataElement, PrimitiveValue, Tag, VR};
 use dicom::dictionary_std::{tags, StandardDataDictionary};
+use dicom::encoding::TransferSyntaxIndex;
 use dicom::object::{FileDicomObject, FileMetaTableBuilder, InMemDicomObject};
 use dicom::transfer_syntax::entries::EXPLICIT_VR_LITTLE_ENDIAN;
 use dicom::transfer_syntax::TransferSyntaxRegistry;
-use dicom::encoding::TransferSyntaxIndex;
 use dicom_tools::scu;
 use dicom_ul::association::server::ServerAssociationOptions;
 use dicom_ul::pdu::{PDataValue, PDataValueType, Pdu, PresentationContextResultReason};
@@ -25,7 +25,7 @@ use tempfile::{tempdir, TempDir};
 #[tokio::test]
 async fn storescu_runs_in_parallel_against_fake_scp() {
     let expected = 4usize;
-    let (scp_handle, addr, deliveries) = spawn_fake_store_scp(expected);
+    let (scp_handle, addr, deliveries) = spawn_fake_store_scp(expected, 0);
     let (_dir, sample_path) = build_sample_store_file();
 
     let mut tasks = Vec::new();
@@ -48,8 +48,18 @@ async fn storescu_runs_in_parallel_against_fake_scp() {
     assert_eq!(deliveries.load(Ordering::SeqCst), expected);
 }
 
+#[test]
+fn storescu_reports_rejected_instance() {
+    let (handle, addr, _) = spawn_fake_store_scp(1, 0xA700);
+    let (_dir, path) = build_sample_store_file();
+    let err = scu::push(&addr, &path).expect_err("C-STORE failure must reach the caller");
+    assert!(format!("{err:#}").contains("0xA700"));
+    handle.join().expect("store scp thread");
+}
+
 fn spawn_fake_store_scp(
     expected_deliveries: usize,
+    status: u16,
 ) -> (thread::JoinHandle<()>, String, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind listener");
     let addr = listener.local_addr().expect("addr").to_string();
@@ -74,16 +84,47 @@ fn spawn_fake_store_scp(
                 .get("1.2.840.10008.1.2")
                 .expect("cmd ts");
             let mut reached_limit = false;
+            let mut message_id = None;
 
             loop {
                 match assoc.receive().expect("receive pdu") {
                     Pdu::PData { data } => {
-                        let has_dataset = data
-                            .iter()
-                            .any(|pdv| pdv.value_type == PDataValueType::Data);
-                        if has_dataset {
-                            counter_clone.fetch_add(1, Ordering::SeqCst);
+                        for pdv in &data {
+                            if pdv.value_type == PDataValueType::Command {
+                                let cmd = InMemDicomObject::read_dataset_with_ts(
+                                    pdv.data.as_slice(),
+                                    ts_cmd,
+                                )
+                                .expect("decode C-STORE command");
+                                assert_eq!(
+                                    cmd.element(tags::AFFECTED_SOP_INSTANCE_UID)
+                                        .unwrap()
+                                        .to_str()
+                                        .unwrap(),
+                                    "1.2.826.0.1.3680043.2.1125.4001"
+                                );
+                                assert_eq!(
+                                    cmd.element(tags::PRIORITY)
+                                        .unwrap()
+                                        .to_int::<u16>()
+                                        .unwrap(),
+                                    0
+                                );
+                                message_id = Some(
+                                    cmd.element(tags::MESSAGE_ID)
+                                        .unwrap()
+                                        .to_int::<u16>()
+                                        .unwrap(),
+                                );
+                            }
                         }
+                        if !data
+                            .iter()
+                            .any(|p| p.value_type == PDataValueType::Data && p.is_last)
+                        {
+                            continue;
+                        }
+                        counter_clone.fetch_add(1, Ordering::SeqCst);
 
                         let mut rsp = InMemDicomObject::new_empty();
                         rsp.put(DataElement::new(
@@ -92,9 +133,14 @@ fn spawn_fake_store_scp(
                             PrimitiveValue::from(0x8001_u16),
                         ));
                         rsp.put(DataElement::new(
-                            Tag(0x0000, 0x0900),
+                            tags::MESSAGE_ID_BEING_RESPONDED_TO,
                             VR::US,
-                            PrimitiveValue::from(0x0000_u16),
+                            PrimitiveValue::from(message_id.expect("command before data")),
+                        ));
+                        rsp.put(DataElement::new(
+                            tags::STATUS,
+                            VR::US,
+                            PrimitiveValue::from(status),
                         ));
                         rsp.put(DataElement::new(
                             Tag(0x0000, 0x0800),
