@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  // Test the TypeScript module before resolving the executable index.js shim.
+  resolve: { extensions: ['.ts', '.mts', '.js', '.mjs', '.json'] },
   test: {
     globals: true,
     environment: 'node',

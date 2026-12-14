@@ -1,3 +1,4 @@
+import { normalize } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { buildCommandArgs, executeCommand, formatPayload } from '../index';
 import { spawnSync } from 'child_process';
@@ -16,7 +17,7 @@ describe('buildCommandArgs', () => {
 
   it('builds anonymize command args with inferred output', () => {
     const args = buildCommandArgs('anonymize', '/path/to/file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', '/path/to/file.dcm', '-o', '/path/to/file_anon.dcm']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', '/path/to/file.dcm', '-o', normalize('/path/to/file_anon.dcm')]);
   });
 
   it('builds anonymize command args with explicit output', () => {
@@ -26,27 +27,27 @@ describe('buildCommandArgs', () => {
 
   it('builds to_image command args with default format', () => {
     const args = buildCommandArgs('to_image', '/path/to/file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'png', '-o', '/path/to/file.png']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'png', '-o', normalize('/path/to/file.png')]);
   });
 
   it('builds to_image command args with jpeg format', () => {
     const args = buildCommandArgs('to_image', '/path/to/file.dcm', undefined, { format: 'jpeg' }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'jpeg', '-o', '/path/to/file.jpg']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'jpeg', '-o', normalize('/path/to/file.jpg')]);
   });
 
   it('builds to_image command args with frame option', () => {
     const args = buildCommandArgs('to_image', '/path/to/file.dcm', undefined, { format: 'png', frame: 5 }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'png', '-o', '/path/to/file.png', '--frame', '5']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'to_image', '/path/to/file.dcm', '--format', 'png', '-o', normalize('/path/to/file.png'), '--frame', '5']);
   });
 
   it('builds transcode command args with default syntax', () => {
     const args = buildCommandArgs('transcode', '/path/to/file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'transcode', '/path/to/file.dcm', '--syntax', 'explicit', '-o', '/path/to/file_transcoded.dcm']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'transcode', '/path/to/file.dcm', '--syntax', 'explicit', '-o', normalize('/path/to/file_transcoded.dcm')]);
   });
 
   it('builds transcode command args with custom syntax', () => {
     const args = buildCommandArgs('transcode', '/path/to/file.dcm', undefined, { syntax: 'implicit' }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'transcode', '/path/to/file.dcm', '--syntax', 'implicit', '-o', '/path/to/file_transcoded.dcm']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'transcode', '/path/to/file.dcm', '--syntax', 'implicit', '-o', normalize('/path/to/file_transcoded.dcm')]);
   });
 
   it('builds validate command args', () => {
@@ -66,27 +67,27 @@ describe('buildCommandArgs', () => {
 
   it('builds volume command args with default output', () => {
     const args = buildCommandArgs('volume', '/path/to/file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'volume', '/path/to/file.dcm', '-o', 'output/volume.npy']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'volume', '/path/to/file.dcm', '-o', normalize('output/volume.npy')]);
   });
 
   it('builds volume command args with preview option', () => {
     const args = buildCommandArgs('volume', '/path/to/file.dcm', undefined, { preview: true }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'volume', '/path/to/file.dcm', '-o', 'output/volume.npy', '--preview']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'volume', '/path/to/file.dcm', '-o', normalize('output/volume.npy'), '--preview']);
   });
 
   it('builds nifti command args with default output', () => {
     const args = buildCommandArgs('nifti', '/path/to/file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', 'output/volume.nii.gz']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', normalize('output/volume.nii.gz')]);
   });
 
   it('builds nifti command args with series_uid option', () => {
     const args = buildCommandArgs('nifti', '/path/to/file.dcm', undefined, { series_uid: '1.2.3.4' }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', 'output/volume.nii.gz', '--series-uid', '1.2.3.4']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', normalize('output/volume.nii.gz'), '--series-uid', '1.2.3.4']);
   });
 
   it('builds nifti command args with no_compress option', () => {
     const args = buildCommandArgs('nifti', '/path/to/file.dcm', undefined, { no_compress: true }, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', 'output/volume.nii.gz', '--no-compress']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'nifti', '/path/to/file.dcm', '-o', normalize('output/volume.nii.gz'), '--no-compress']);
   });
 
   it('builds echo command args with default host and port', () => {
@@ -107,12 +108,12 @@ describe('buildCommandArgs', () => {
 
   it('handles input path without directory', () => {
     const args = buildCommandArgs('anonymize', 'file.dcm', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', 'file.dcm', '-o', './file_anon.dcm']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', 'file.dcm', '-o', normalize('./file_anon.dcm')]);
   });
 
   it('handles input path without extension', () => {
     const args = buildCommandArgs('anonymize', '/path/to/file', undefined, {}, baseArgs);
-    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', '/path/to/file', '-o', '/path/to/file_anon.dcm']);
+    expect(args).toEqual(['-m', 'DICOM_reencoder.cli', 'anonymize', '/path/to/file', '-o', normalize('/path/to/file_anon.dcm')]);
   });
 });
 

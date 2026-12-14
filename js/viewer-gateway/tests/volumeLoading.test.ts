@@ -9,7 +9,9 @@ const coreMocks = vi.hoisted(() => {
   const setStack = vi.fn(async () => {});
   const destroy = vi.fn();
   const getViewport = vi.fn(() => ({ setStack, render, setSlice, setProperties }));
-  const RenderingEngine = vi.fn(() => ({ enableElement, getViewport, destroy }));
+  const RenderingEngine = vi.fn(function () {
+    return { enableElement, getViewport, destroy };
+  });
   const setUseCPURendering = vi.fn();
   return { enableElement, render, setSlice, setProperties, setStack, destroy, getViewport, RenderingEngine, setUseCPURendering };
 });

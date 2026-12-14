@@ -15,7 +15,9 @@ const engineMocks = vi.hoisted(() => {
     setSlabThickness,
     render,
   }));
-  const RenderingEngine = vi.fn(() => ({ enableElement, getViewport, destroy }));
+  const RenderingEngine = vi.fn(function () {
+    return { enableElement, getViewport, destroy };
+  });
   const setUseCPURendering = vi.fn();
   return { enableElement, render, setVolumes, setBlendMode, setOrientation, setSlabThickness, destroy, getViewport, RenderingEngine, setUseCPURendering };
 });

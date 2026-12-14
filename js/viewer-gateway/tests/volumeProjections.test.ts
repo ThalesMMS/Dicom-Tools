@@ -4,11 +4,13 @@ import { loadSampleSeriesVolume } from './helpers/sampleSeriesVolume';
 
 describe('Volume projection modes', () => {
   const volume = loadSampleSeriesVolume();
+  // Each projection traverses the entire series. Share the read-only results across assertions.
+  const mip = computeMIP(volume);
+  const minip = computeMinIP(volume);
+  const aip = computeAIP(volume);
 
   describe('Maximum Intensity Projection (MIP)', () => {
     it('selects the maximum voxel value along the projection ray', () => {
-      const mip = computeMIP(volume);
-
       expect(mip.width).toBe(volume.cols);
       expect(mip.height).toBe(volume.rows);
 
@@ -24,7 +26,6 @@ describe('Volume projection modes', () => {
     });
 
     it('produces stable anchor pixel values', () => {
-      const mip = computeMIP(volume);
       const centerVal = mip.data[Math.floor(mip.height / 2) * mip.width + Math.floor(mip.width / 2)];
       const edgeVal = mip.data[0];
 
@@ -35,8 +36,6 @@ describe('Volume projection modes', () => {
 
   describe('Minimum Intensity Projection (MinIP)', () => {
     it('selects the minimum voxel value along the projection ray', () => {
-      const minip = computeMinIP(volume);
-
       expect(minip.width).toBe(volume.cols);
       expect(minip.height).toBe(volume.rows);
 
@@ -52,9 +51,6 @@ describe('Volume projection modes', () => {
     });
 
     it('produces values lower than or equal to MIP at every position', () => {
-      const mip = computeMIP(volume);
-      const minip = computeMinIP(volume);
-
       // Sample several positions to verify MinIP <= MIP
       const positions = [
         { r: 0, c: 0 },
@@ -70,7 +66,6 @@ describe('Volume projection modes', () => {
     });
 
     it('produces stable anchor pixel values for air/dark structure detection', () => {
-      const minip = computeMinIP(volume);
       const centerVal = minip.data[Math.floor(minip.height / 2) * minip.width + Math.floor(minip.width / 2)];
       const edgeVal = minip.data[0];
 
@@ -82,17 +77,11 @@ describe('Volume projection modes', () => {
 
   describe('Average Intensity Projection (AIP)', () => {
     it('computes the average voxel value along the projection ray', () => {
-      const aip = computeAIP(volume);
-
       expect(aip.width).toBe(volume.cols);
       expect(aip.height).toBe(volume.rows);
     });
 
     it('produces values between MinIP and MIP at every position', () => {
-      const mip = computeMIP(volume);
-      const minip = computeMinIP(volume);
-      const aip = computeAIP(volume);
-
       const positions = [
         { r: 0, c: 0 },
         { r: Math.floor(volume.rows / 2), c: Math.floor(volume.cols / 2) },
@@ -108,7 +97,6 @@ describe('Volume projection modes', () => {
     });
 
     it('verifies manual average calculation matches function output', () => {
-      const aip = computeAIP(volume);
       const testRow = 256;
       const testCol = 256;
 
@@ -127,7 +115,6 @@ describe('Volume projection modes', () => {
 
   describe('Projection comparison for clinical use cases', () => {
     it('MIP highlights bone/contrast (high intensity structures)', () => {
-      const mip = computeMIP(volume);
       const stats = {
         max: -Infinity,
         min: Infinity,
@@ -149,7 +136,6 @@ describe('Volume projection modes', () => {
     });
 
     it('MinIP highlights air/dark regions (low intensity structures)', () => {
-      const minip = computeMinIP(volume);
       const stats = {
         max: -Infinity,
         min: Infinity,

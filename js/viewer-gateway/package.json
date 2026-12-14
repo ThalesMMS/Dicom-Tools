@@ -19,11 +19,23 @@
     "dicom-parser": "^1.8.21",
     "dicomweb-client": "^0.11.2"
   },
+  "overrides": {
+    "@kitware/vtk.js": {
+      "fflate": "0.7.5",
+      "shelljs": "0.10.0",
+      "xmlbuilder2": {
+        "js-yaml": "3.15.3"
+      }
+    },
+    "@cornerstonejs/dicom-image-loader": {
+      "uuid": "11.1.1"
+    }
+  },
   "devDependencies": {
     "@types/node": "^20.17.6",
-    "@vitest/coverage-v8": "^4.0.18",
+    "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.6.3",
     "vite": "^7.3.1",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.12"
   }
 }

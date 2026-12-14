@@ -13,11 +13,9 @@ vi.mock('@cornerstonejs/core', () => {
     setSlice,
     setProperties,
   }));
-  const RenderingEngine = vi.fn(() => ({
-    enableElement,
-    getViewport,
-    destroy,
-  }));
+  const RenderingEngine = vi.fn(function () {
+    return { enableElement, getViewport, destroy };
+  });
   return {
     Enums: { ViewportType: { STACK: 'stack' } },
     RenderingEngine,

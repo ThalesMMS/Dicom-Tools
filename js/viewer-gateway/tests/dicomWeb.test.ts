@@ -7,9 +7,9 @@ beforeEach(() => {
 });
 
 vi.mock('dicomweb-client', () => {
-  const ctor = vi.fn().mockImplementation(() => ({
-    searchForInstances,
-  }));
+  const ctor = vi.fn(function () {
+    return { searchForInstances };
+  });
   return { api: { DICOMwebClient: ctor } };
 });
 

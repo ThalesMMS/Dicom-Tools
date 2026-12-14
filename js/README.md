@@ -9,19 +9,21 @@ This folder contains the project's JS artifacts. It includes the Cornerstone3D g
 - `INTEGRATION.md`, `TASKS.md`: quick integration notes and task lists.
 
 ## Prerequisites
-- Node 18+.
+- Node 20.19+ (20.x), 22.12+ (22.x) or 24+ for the Vite and Vitest toolchains.
 - `sample_series/` at the repo root (used in tests and the demo).
 
 ## Viewer Gateway
 ```bash
 cd js/viewer-gateway
-npm install
+npm ci
 npm run dev        # Vite demo; serve sample_series at http://localhost:8080/sample_series
 npm run build      # production build
 npm test           # Vitest (gateway + MPR/MIP/overlay via sample_series)
 npm test -- --coverage   # V8 coverage (depends on @vitest/coverage-v8)
 npm run test:coverage    # alias for coverage + tests (used in CI)
 ```
+
+The viewer pins patched versions of `fflate`, `shelljs`, `js-yaml` and `uuid` through npm overrides. Recheck these pins when updating VTK.js or the Cornerstone image loader.
 
 - New utilities:
   - `createVolumeViewport` initializes orthographic (MIP) or 3D viewports with axial/sagittal/coronal orientation, blend mode, and slab thickness.
@@ -31,6 +33,8 @@ npm run test:coverage    # alias for coverage + tests (used in CI)
 
 ## Contract CLI
 ```bash
+npm ci --prefix js/contract-cli
+npm run build --prefix js/contract-cli
 node js/contract-cli/index.js --op info --input sample_series/IM-0001-0001.dcm --options "{}"
 ```
 - Uses `BACKING_CMD` (env) to redirect to another backend, defaulting to `python -m DICOM_reencoder.cli`.
